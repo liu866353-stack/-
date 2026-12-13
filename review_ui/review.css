@@ -194,22 +194,43 @@ a { color: inherit; }
 .due { color: var(--warm); }
 .index-empty { padding: 15px 7px; color: var(--muted); line-height: 1.6; font-size: .86rem; }
 
-.detail { min-width: 0; padding: 25px clamp(18px, 3.6vw, 46px) 36px; }
-.detail > h2 { margin: 5px 0 10px; overflow-wrap: anywhere; line-height: 1.4; font-size: clamp(1.18rem, 2.4vw, 1.72rem); }
+.detail {
+  --reading-font: "Microsoft YaHei UI", "Noto Sans SC", "PingFang SC", sans-serif;
+  --reading-size: 1.07rem;
+  min-width: 0;
+  padding: 25px clamp(18px, 3.6vw, 46px) 36px;
+}
+.detail[data-reading-style="large"] { --reading-size: 1.23rem; }
+.detail[data-reading-style="serif"] {
+  --reading-font: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  --reading-size: 1.13rem;
+}
+.detail > h2 { margin: 5px 0 10px; overflow-wrap: anywhere; line-height: 1.4; font-size: clamp(1.18rem, 2.4vw, 1.72rem); font-family: var(--reading-font); }
+.detail[data-reading-style="large"] > h2 { font-size: clamp(1.35rem, 2.65vw, 1.93rem); }
 .detail-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; }
+.reading-control { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--muted); font-size: .78rem; }
+.reading-control select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--paper); font: inherit; }
 .status { padding: 3px 8px; border-radius: 6px; background: #eaf0e6; color: #36553b; font-size: .75rem; }
 .status.due { color: #804222; background: #f8e9db; }
 .knowledge { margin: 0 0 19px; color: #3a5639; font-size: .85rem; font-weight: 650; line-height: 1.6; overflow-wrap: anywhere; }
 .record-section { margin: 20px 0 0; }
 .record-section h3 { margin: 0 0 8px; font-size: .94rem; }
 .record-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.82; }
-.record-text.given-data, .record-text.solution {
+.reading-copy { font-family: var(--reading-font); font-size: var(--reading-size); }
+.reading-copy .record-text { max-width: 64ch; line-height: 1.92; }
+.reading-copy.given-data, .reading-copy.solution {
   padding: 13px 15px;
   border: 1px solid #e1e9dd;
   border-radius: 9px;
   background: #f5f8f1;
 }
-.record-text.given-data { font-family: "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; }
+.reading-matrix {
+  margin: 4px 0;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+  font: .93em / 1.68 "Cascadia Mono", Consolas, monospace;
+}
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .primary, .secondary {
   padding: 8px 12px;

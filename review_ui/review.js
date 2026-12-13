@@ -1,6 +1,8 @@
 "use strict";
 
 const $ = (selector) => document.querySelector(selector);
+const READING_STYLES = [["standard", "标准黑体"], ["large", "大字黑体"], ["serif", "宋体阅读"]];
+const READING_KEY = "kaoyan-reading-style";
 const state = {
   subject: "",
   tab: "mistakes",
@@ -8,6 +10,7 @@ const state = {
   query: "",
   selected: null,
   revealed: false,
+  readingStyle: loadReadingStyle(),
   data: null,
 };
 
@@ -115,14 +118,55 @@ function renderOverview() {
     .format(new Date(`${state.data.today}T12:00:00`));
 }
 
+function loadReadingStyle() {
+  try {
+    const saved = localStorage.getItem(READING_KEY);
+    if (READING_STYLES.some(([key]) => key === saved)) return saved;
+  } catch {
+    // Reading preferences still work when browser storage is unavailable.
+  }
+  return "standard";
+}
+
+function readingControl(detail) {
+  const label = element("label", "reading-control", "阅读样式");
+  const picker = element("select");
+  for (const [key, name] of READING_STYLES) picker.add(new Option(name, key));
+  picker.value = state.readingStyle;
+  picker.addEventListener("change", () => {
+    state.readingStyle = picker.value;
+    detail.dataset.readingStyle = state.readingStyle;
+    try {
+      localStorage.setItem(READING_KEY, state.readingStyle);
+    } catch {
+      // The page can still apply this choice even if it cannot remember it.
+    }
+  });
+  label.append(picker);
+  return label;
+}
+
 function recordSection(label, text, className = "") {
   const section = element("section", "record-section");
-  section.append(element("h3", "", label), element("p", `record-text ${className}`, text));
+  const body = element("div", `reading-copy ${className}`);
+  const groups = [];
+  for (const line of text.split(/\r?\n/)) {
+    const matrixRow = /^[ \t]*(?:\[[^\]]+\]|[⎡⎢⎣│][^\n]*)[ \t]*$/.test(line);
+    const previous = groups.at(-1);
+    if (previous?.matrixRow === matrixRow) previous.lines.push(line);
+    else groups.push({matrixRow, lines: [line]});
+  }
+  for (const group of groups) {
+    const lines = group.lines.join("\n");
+    body.append(element(group.matrixRow ? "pre" : "p", group.matrixRow ? "reading-matrix" : "record-text", lines));
+  }
+  section.append(element("h3", "", label), body);
   return section;
 }
 
 function renderDetail(record) {
   const detail = $("#detail");
+  detail.dataset.readingStyle = state.readingStyle;
   if (!record) {
     detail.replaceChildren(empty("没有可查看的错题", "可以切换学科、调整筛选或换一个搜索词。"));
     return;
@@ -133,6 +177,7 @@ function renderDetail(record) {
     element("span", "meta", `${record.subject} · #${record.id}`),
     element("span", due(record) ? "status due" : "status", statusOf(record)),
     element("span", "meta", `复做日期 ${record.review_day}`),
+    readingControl(detail),
   );
   const items = [top, element("h2", "", title)];
   if (record.knowledge_points) items.push(element("p", "knowledge", record.knowledge_points));
