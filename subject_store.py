@@ -1,0 +1,135 @@
+import re
+import sqlite3
+import unicodedata
+from collections import defaultdict
+from contextlib import closing
+from hashlib import sha256
+from pathlib import Path
+
+
+def connect(path: Path, *, create: bool = False, read_only: bool = False):
+    mode = "ro" if read_only else "rwc" if create else "rw"
+    connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode={mode}", uri=True)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def create_subject_database(path: Path):
+    with closing(connect(path, create=True)) as connection, connection:
+        connection.executescript("""
+            CREATE TABLE IF NOT EXISTS study (
+                id INTEGER PRIMARY KEY,
+                day TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                task TEXT NOT NULL,
+                minutes INTEGER NOT NULL CHECK (minutes > 0),
+                result TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS mistakes (
+                id INTEGER PRIMARY KEY,
+                subject TEXT NOT NULL,
+                question TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                review_day TEXT NOT NULL,
+                done INTEGER NOT NULL DEFAULT 0,
+                knowledge_points TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS mistake_embeddings (
+                mistake_id INTEGER NOT NULL,
+                model_key TEXT NOT NULL,
+                content_hash TEXT NOT NULL,
+                vector TEXT NOT NULL,
+                PRIMARY KEY (mistake_id, model_key)
+            );
+        """)
+
+
+def normalized_name(name: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", name).split())
+
+
+class SubjectStore:
+    def __init__(self, directory: Path, legacy: Path):
+        self.directory = directory
+        self.catalog = directory / "学科目录.db"
+        directory.mkdir(parents=True, exist_ok=True)
+        with closing(connect(self.catalog, create=True)) as connection, connection:
+            connection.executescript("""
+                CREATE TABLE IF NOT EXISTS subjects (
+                    name_key TEXT PRIMARY KEY, name TEXT NOT NULL, filename TEXT NOT NULL UNIQUE
+                );
+                CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY);
+            """)
+            connection.execute("BEGIN IMMEDIATE")
+            migrated = connection.execute(
+                "SELECT 1 FROM migrations WHERE name = 'legacy_study_db'"
+            ).fetchone()
+            if not migrated:
+                if legacy.is_file():
+                    self._migrate_legacy(connection, legacy)
+                connection.execute("INSERT INTO migrations VALUES ('legacy_study_db')")
+
+    def _register(self, connection, subject: str) -> tuple[str, Path]:
+        name = normalized_name(subject)
+        if not name:
+            raise ValueError("请输入学科名称。")
+        key = name.casefold()
+        existing = connection.execute(
+            "SELECT name, filename FROM subjects WHERE name_key = ?", (key,)
+        ).fetchone()
+        if existing:
+            return existing["name"], self.directory / existing["filename"]
+        slug = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", key).strip(" .")[:24]
+        suffix = sha256(key.encode()).hexdigest()[:16]
+        filename = f"学科-{slug}-{suffix}.db"
+        database = self.directory / filename
+        create_subject_database(database)
+        connection.execute("INSERT INTO subjects VALUES (?, ?, ?)", (key, name, filename))
+        return name, database
+
+    def add(self, subject: str) -> tuple[str, Path]:
+        with closing(connect(self.catalog)) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            return self._register(connection, subject)
+
+    def databases(self, subject: str = "") -> list[tuple[str, Path]]:
+        key = normalized_name(subject).casefold()
+        with closing(connect(self.catalog)) as connection:
+            rows = connection.execute(
+                """SELECT name, filename FROM subjects
+                   WHERE (? = '' OR name_key = ?) ORDER BY name""",
+                (key, key),
+            )
+            return [(row["name"], self.directory / row["filename"]) for row in rows]
+
+    def _migrate_legacy(self, catalog, legacy: Path):
+        study_by_subject = defaultdict(list)
+        mistakes_by_subject = defaultdict(list)
+        with closing(connect(legacy, read_only=True)) as source:
+            source.execute("BEGIN")
+            columns = {row["name"] for row in source.execute("PRAGMA table_info(mistakes)")}
+            knowledge = "knowledge_points" if "knowledge_points" in columns else "''"
+            for row in source.execute("SELECT id, day, subject, task, minutes, result FROM study"):
+                study_by_subject[row["subject"]].append(row)
+            for row in source.execute(
+                f"SELECT id, subject, question, reason, review_day, done, {knowledge} AS knowledge_points FROM mistakes"
+            ):
+                mistakes_by_subject[row["subject"]].append(row)
+
+        for subject in sorted(study_by_subject.keys() | mistakes_by_subject.keys()):
+            name, database = self._register(catalog, subject)
+            with closing(connect(database)) as target, target:
+                # Keep the old IDs and allow an interrupted migration to retry safely.
+                target.executemany(
+                    """INSERT INTO study (id, day, subject, task, minutes, result)
+                       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
+                    ((row["id"], row["day"], name, row["task"], row["minutes"], row["result"])
+                     for row in study_by_subject.get(subject, [])),
+                )
+                target.executemany(
+                    """INSERT INTO mistakes (id, subject, question, reason, review_day, done, knowledge_points)
+                       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
+                    ((row["id"], name, row["question"], row["reason"], row["review_day"],
+                      row["done"], row["knowledge_points"])
+                     for row in mistakes_by_subject.get(subject, [])),
+                )
