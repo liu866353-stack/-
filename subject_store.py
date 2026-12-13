@@ -71,13 +71,15 @@ class SubjectStore:
                     day TEXT NOT NULL,
                     hour INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
                     subject TEXT NOT NULL DEFAULT '',
+                    agenda TEXT NOT NULL DEFAULT '',
                     PRIMARY KEY (day, hour)
                 );
             """)
             connection.execute("BEGIN IMMEDIATE")
             hour_columns = {column["name"] for column in connection.execute("PRAGMA table_info(review_hours)")}
-            if "subject" not in hour_columns:
-                connection.execute("ALTER TABLE review_hours ADD COLUMN subject TEXT NOT NULL DEFAULT ''")
+            for column in ("subject", "agenda"):
+                if column not in hour_columns:
+                    connection.execute(f"ALTER TABLE review_hours ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
             migrated = connection.execute(
                 "SELECT 1 FROM migrations WHERE name = 'legacy_study_db'"
             ).fetchone()
@@ -180,21 +182,48 @@ class SubjectStore:
 
     def planned_hours(self, day: str) -> list[dict]:
         with closing(connect(self.catalog, read_only=True)) as connection:
-            return [dict(row) for row in connection.execute(
-                "SELECT hour, subject FROM review_hours WHERE day = ? ORDER BY hour", (day,)
-            )]
+            return self._plan_rows(connection, day)
 
-    def update_planned_hours(self, day: str, hours: list[int], subject: str, selected: bool) -> list[dict]:
+    @staticmethod
+    def _plan_rows(connection, day: str) -> list[dict]:
+        return [dict(row) for row in connection.execute(
+            "SELECT hour, subject, agenda FROM review_hours WHERE day = ? ORDER BY hour", (day,)
+        )]
+
+    def update_planned_hours(
+        self, day: str, hours: list[int], subject: str, selected: bool, clear_agenda: bool = False
+    ) -> list[dict] | None:
         with closing(connect(self.catalog)) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if not selected and not clear_agenda:
+                if any(
+                    slot["hour"] in hours and slot["subject"] == subject and slot["agenda"]
+                    for slot in self._plan_rows(connection, day)
+                ):
+                    return None
             statement = (
                 """INSERT INTO review_hours (day, hour, subject) VALUES (?, ?, ?)
                    ON CONFLICT(day, hour) DO UPDATE SET subject = excluded.subject"""
                 if selected else "DELETE FROM review_hours WHERE day = ? AND hour = ? AND subject = ?"
             )
             connection.executemany(statement, ((day, hour, subject) for hour in hours))
-            return [dict(row) for row in connection.execute(
-                "SELECT hour, subject FROM review_hours WHERE day = ? ORDER BY hour", (day,)
-            )]
+            return self._plan_rows(connection, day)
+
+    def set_plan_agenda(
+        self, day: str, start: int, end: int, subject: str, previous: str, agenda: str
+    ) -> list[dict] | None:
+        with closing(connect(self.catalog)) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            slots = [slot for slot in self._plan_rows(connection, day) if start <= slot["hour"] < end]
+            if len(slots) != end - start or any(
+                slot["subject"] != subject or slot["agenda"] != previous for slot in slots
+            ):
+                return None
+            connection.execute(
+                """UPDATE review_hours SET agenda = ? WHERE day = ? AND hour >= ? AND hour < ?""",
+                (agenda, day, start, end),
+            )
+            return self._plan_rows(connection, day)
 
     def _migrate_legacy(self, catalog, legacy: Path):
         study_by_subject = defaultdict(list)

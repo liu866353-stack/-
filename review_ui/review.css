@@ -311,20 +311,57 @@ button:disabled { opacity: .6; cursor: wait; }
 .plan-hour:not([aria-pressed="true"]):hover { background: var(--selected); }
 .plan-hour:focus-visible { outline-offset: 1px; }
 .plan-footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: start;
-  gap: 12px;
   border-top: 1px solid var(--line);
   margin-top: 23px;
   padding-top: 16px;
 }
-.plan-footer h2 { margin: 0 0 8px; font-size: .96rem; }
+.plan-footer-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 11px; }
+.plan-footer h2 { margin: 0; font-size: .96rem; }
 .plan-footer p { margin: 0; }
-.plan-ranges { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.plan-ranges { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr)); gap: 9px; list-style: none; padding: 0; margin: 0; }
+.plan-block { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: #f8faf5; }
+.plan-block-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; }
 .plan-range { padding: 4px 7px; border-radius: 6px; background: var(--slot-light, var(--selected)); color: var(--slot-ink, var(--green)); font-variant-numeric: tabular-nums; }
-.plan-ranges li { font-size: .84rem; }
+.plan-block, .plan-items { font-size: .84rem; }
+.plan-block .quiet-button { padding: 4px 7px; color: var(--green); font-weight: 650; }
+.plan-items { padding-left: 19px; margin: 9px 0 0; line-height: 1.7; overflow-wrap: anywhere; }
+.plan-agenda-dialog {
+  width: min(450px, calc(100vw - 30px));
+  max-height: calc(100vh - 28px);
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 16px 45px #203d313b;
+}
+.plan-agenda-dialog::backdrop { background: #20362b66; }
+.plan-agenda-dialog h2 { margin: 0 0 6px; font-size: 1.12rem; }
+.plan-agenda-dialog p { margin: 0 0 10px; }
+.plan-agenda-dialog label { display: block; margin: 14px 0 6px; color: var(--muted); font-size: .85rem; }
+.plan-agenda-hours { display: flex; flex-wrap: wrap; gap: 12px; }
+.plan-agenda-hours label { display: flex; align-items: center; gap: 6px; margin: 3px 0 0; }
+.plan-agenda-hours select {
+  padding: 6px 8px;
+  border: 1px solid #c9d6c8;
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.plan-agenda-dialog textarea {
+  width: 100%;
+  min-height: 93px;
+  padding: 9px 10px;
+  border: 1px solid #c9d6c8;
+  border-radius: 8px;
+  background: #f5f7f1;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.65;
+  resize: vertical;
+}
+.plan-agenda-dialog textarea:focus-visible { outline: 2px solid #4b7441; outline-offset: 2px; }
+.plan-agenda-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .notice {
   position: fixed;
   z-index: 3;

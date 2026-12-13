@@ -99,22 +99,28 @@ class ReviewHandler(BaseHTTPRequestHandler):
             self.send_json(200, {"closed": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
-        if self.path not in ("/api/review", "/api/plan"):
+        if self.path not in ("/api/review", "/api/plan", "/api/plan/agenda"):
             self.send_json(404, {"error": "找不到这个操作。"})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if self.headers.get_content_type() != "application/json" or not 0 < length <= 4096:
+            limit = 12288 if self.path == "/api/plan/agenda" else 4096
+            if self.headers.get_content_type() != "application/json" or not 0 < length <= limit:
                 raise ValueError
             payload = json.loads(self.rfile.read(length))
+            if self.path == "/api/plan/agenda":
+                self.save_agenda(payload)
+                return
             if self.path == "/api/plan":
                 day = schedule_day(payload["day"])
                 hours, subject, selected = payload["hours"], payload["subject"], payload["selected"]
+                clear_agenda = payload.get("clearAgenda", False)
                 if (
                     not isinstance(hours, list) or not 1 <= len(hours) <= 24
                     or any(type(hour) is not int or not 0 <= hour < 24 for hour in hours)
                     or not isinstance(subject, str)
                     or type(selected) is not bool
+                    or type(clear_agenda) is not bool
                 ):
                     raise ValueError
                 if subject:
@@ -123,7 +129,10 @@ class ReviewHandler(BaseHTTPRequestHandler):
                         self.send_json(404, {"error": "找不到这个学科，请刷新学科列表。"})
                         return
                     subject = subjects[0][0]
-                updated = self.server.store.update_planned_hours(day, hours, subject, selected)
+                updated = self.server.store.update_planned_hours(day, hours, subject, selected, clear_agenda)
+                if updated is None:
+                    self.send_json(409, {"error": "时段已有复习事项。请刷新后再确认取消。"})
+                    return
                 self.send_json(200, {"hours": updated})
                 return
             subject, mistake_id, done = payload["subject"], payload["id"], payload["done"]
@@ -141,6 +150,23 @@ class ReviewHandler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": "无法识别这次操作，请刷新后再试。"})
         except sqlite3.Error:
             self.send_json(500, {"error": "保存失败，请稍后重试。"})
+
+    def save_agenda(self, payload):
+        day = schedule_day(payload["day"])
+        start, end, subject = payload["start"], payload["end"], payload["subject"]
+        previous, agenda = payload["previous"], payload["agenda"]
+        if (
+            type(start) is not int or type(end) is not int or not 0 <= start < end <= 24
+            or not isinstance(subject, str)
+            or not isinstance(previous, str) or len(previous) > 1000
+            or not isinstance(agenda, str) or len(agenda) > 1000
+        ):
+            raise ValueError
+        hours = self.server.store.set_plan_agenda(day, start, end, subject, previous, agenda.strip())
+        if hours is None:
+            self.send_json(409, {"error": "这段规划已发生变化。请关闭编辑框并刷新后再试。"})
+            return
+        self.send_json(200, {"hours": hours})
 
 
 def existing_preview(port):

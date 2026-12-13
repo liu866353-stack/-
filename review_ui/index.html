@@ -88,12 +88,29 @@
           <p class="plan-help" id="plan-help">先选学科，再拖动格子安排时间，每格 1 小时。从同一学科的格子开始拖动可取消。</p>
           <div id="plan-grid" class="plan-grid" role="group" aria-label="当天的 24 小时格子" aria-describedby="plan-help"></div>
           <div class="plan-footer">
-            <div>
-              <h2>复习时段</h2>
-              <ul id="plan-ranges" class="plan-ranges"></ul>
-            </div>
-            <p id="plan-status" class="meta" role="status"></p>
+            <header class="plan-footer-head">
+              <h2>复习时段与事项</h2>
+              <p id="plan-status" class="meta" role="status"></p>
+            </header>
+            <ul id="plan-ranges" class="plan-ranges"></ul>
           </div>
+          <dialog id="plan-agenda-dialog" aria-labelledby="plan-agenda-heading" class="plan-agenda-dialog">
+            <form id="plan-agenda-form">
+              <h2 id="plan-agenda-heading">复习事项</h2>
+              <p id="plan-agenda-range" class="meta"></p>
+              <div id="plan-agenda-hours" class="plan-agenda-hours">
+                <label>开始 <select id="plan-agenda-start" aria-label="事项开始时间"></select></label>
+                <label>结束 <select id="plan-agenda-end" aria-label="事项结束时间"></select></label>
+              </div>
+              <label for="plan-agenda-text">每行填写一项</label>
+              <textarea id="plan-agenda-text" rows="5" maxlength="1000" autofocus></textarea>
+              <p id="plan-agenda-message" class="meta" role="status"></p>
+              <div class="plan-agenda-actions">
+                <button class="secondary" id="plan-agenda-cancel" type="button">取消</button>
+                <button class="primary" id="plan-agenda-save" type="submit">保存事项</button>
+              </div>
+            </form>
+          </dialog>
         </section>
       </section>
       <div id="notice" class="notice" role="status" hidden></div>
