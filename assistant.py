@@ -15,15 +15,20 @@ from langchain_core.messages import ToolMessage
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from openai import APIConnectionError, APITimeoutError, AuthenticationError, OpenAIError
 
-from subject_store import SubjectStore, connect, normalized_name
+from mistake_import import import_mistake, show_mistake
+from subject_store import MISTAKE_DETAILS, SubjectStore, connect, normalized_name
 
 
 ROOT = Path(__file__).resolve().parent
+MISTAKE_FIELDS = (
+    "id", "subject", "question", "reason", "review_day", "done", "knowledge_points", *MISTAKE_DETAILS,
+)
 
 SYSTEM_PROMPT = """你是中文考研备考助手。
 排计划前先问清考试科目、进度和每天可用时间。按天列出任务、预估时长和完成标准，
 每天的安排不得超过可用时长，并留出机动时间。
 辅导错题时根据题目和作答过程指出第一处错误，默认先给提示，用户要解析时再展开。
+用户要求查看已保存的解答时，先查对应错题，按记录转述已知数据、题目和解答。
 按学科保存和检索记录。用学科列表确认已有名称；用户说了学科时，用该学科筛选，勿扩大到所有学科。
 用户按考点、错因或解题方法复习时，调用错题检索，用简短的考点或错因作为检索词。
 引用错题时带上学科和 ID；终端会显示本次检索查到的题目出处。同一编号可能属于不同学科，遇到歧义先请用户指定。
@@ -54,14 +59,12 @@ def keyword_mistakes(records, query: str) -> str:
     matches = []
     for _, record in records:
         fields = [normalized_name(record[field]).casefold()
-                  for field in ("knowledge_points", "question", "reason")]
+                  for field in ("knowledge_points", "question", "reason", *MISTAKE_DETAILS)]
         score = sum(len(terms & keyword_terms(field)) for field in fields)
         score += 3 * sum(query in field for field in fields)
         if score:
             matches.append((score, record["subject"], record["id"], {
-                field: record[field] for field in (
-                    "id", "subject", "question", "reason", "review_day", "done", "knowledge_points"
-                )
+                field: record[field] for field in MISTAKE_FIELDS
             }))
     matches.sort(key=lambda match: (-match[0], match[1], match[2]))
     if not matches:
@@ -76,7 +79,7 @@ def print_mistake_sources(messages):
             content = message.content
             if isinstance(content, str) and content.startswith("["):
                 for record in json.loads(content):
-                    sources[record["subject"], record["id"]] = record["question"]
+                    sources[record["subject"], record["id"]] = record["source"] or record["question"]
     if sources:
         print("\n错题出处")
         for (subject, mistake_id), question in sources.items():
@@ -118,15 +121,8 @@ def study_tools(store: SubjectStore, embeddings: Embeddings, model_key: str):
         """
         if not all(value.strip() for value in (subject, question, reason)):
             return "保存失败。请补齐科目、题目或出处、错因。"
-        name, database = store.add(subject)
-        with closing(connect(database)) as connection, connection:
-            record = connection.execute(
-                """INSERT INTO mistakes (subject, question, reason, review_day, knowledge_points)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (name, question.strip(), reason.strip(), review_day.isoformat(),
-                 knowledge_points.strip()),
-            )
-            return f"已保存{name}错题 #{record.lastrowid}。"
+        name, mistake_id = store.save_mistake(subject, question, reason, review_day.isoformat(), knowledge_points)
+        return f"已保存{name}错题 #{mistake_id}。"
 
     def locate_mistake(mistake_id: int, subject: str) -> tuple[str, Path | None]:
         matches = []
@@ -183,6 +179,9 @@ def study_tools(store: SubjectStore, embeddings: Embeddings, model_key: str):
                     f"科目：{record['subject']}\n题目：{record['question']}\n"
                     f"知识点：{record['knowledge_points']}\n错因：{record['reason']}"
                 )
+                for label, field in zip(("出处", "已知数据", "解答"), MISTAKE_DETAILS):
+                    if record[field]:
+                        content += f"\n{label}：{record[field]}"
                 fingerprint = sha256(content.encode()).hexdigest()
                 cached = json.loads(record["vector"]) if record["content_hash"] == fingerprint else []
                 if cached and len(cached) == len(query_vector):
@@ -216,8 +215,7 @@ def study_tools(store: SubjectStore, embeddings: Embeddings, model_key: str):
             norm = math.hypot(*vector) * query_norm
             if norm:
                 similarity = sum(a * b for a, b in zip(vector, query_vector)) / norm
-                result = dict(record)
-                del result["content_hash"], result["vector"]
+                result = {field: record[field] for field in MISTAKE_FIELDS}
                 result["similarity"] = round(similarity, 4)
                 matches.append(result)
         matches.sort(key=lambda match: (-match["similarity"], match["subject"], match["id"]))
@@ -292,7 +290,7 @@ def main():
     store = SubjectStore(ROOT / "study_data", ROOT / "study.db")
     agent = None
     conversation = []
-    print("考研助手已启动。输入 /subjects 查看学科，/subject add 学科名 新建学科，/exit 退出。")
+    print("考研助手已启动。/subjects 查看学科，/subject add 学科名 新建学科，/mistake import 导入错题，/exit 退出。")
     while True:
         try:
             message = input("\n你 > ").strip()
@@ -301,6 +299,12 @@ def main():
         if message == "/exit":
             break
         if not message:
+            continue
+        if message == "/mistake import":
+            import_mistake(store)
+            continue
+        if message == "/mistake show" or message.startswith("/mistake show "):
+            show_mistake(store, message[len("/mistake show"):].strip())
             continue
         if message == "/subjects":
             subjects = store.databases()

@@ -7,6 +7,9 @@ from hashlib import sha256
 from pathlib import Path
 
 
+MISTAKE_DETAILS = ("source", "given_data", "solution")
+
+
 def connect(path: Path, *, create: bool = False, read_only: bool = False):
     mode = "ro" if read_only else "rwc" if create else "rw"
     connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode={mode}", uri=True)
@@ -32,7 +35,10 @@ def create_subject_database(path: Path):
                 reason TEXT NOT NULL,
                 review_day TEXT NOT NULL,
                 done INTEGER NOT NULL DEFAULT 0,
-                knowledge_points TEXT NOT NULL DEFAULT ''
+                knowledge_points TEXT NOT NULL DEFAULT '',
+                source TEXT NOT NULL DEFAULT '',
+                given_data TEXT NOT NULL DEFAULT '',
+                solution TEXT NOT NULL DEFAULT ''
             );
             CREATE TABLE IF NOT EXISTS mistake_embeddings (
                 mistake_id INTEGER NOT NULL,
@@ -68,6 +74,17 @@ class SubjectStore:
                 if legacy.is_file():
                     self._migrate_legacy(connection, legacy)
                 connection.execute("INSERT INTO migrations VALUES ('legacy_study_db')")
+            if not connection.execute(
+                "SELECT 1 FROM migrations WHERE name = 'mistake_details'"
+            ).fetchone():
+                for row in connection.execute("SELECT filename FROM subjects"):
+                    with closing(connect(directory / row["filename"])) as database, database:
+                        database.execute("BEGIN IMMEDIATE")
+                        columns = {column["name"] for column in database.execute("PRAGMA table_info(mistakes)")}
+                        for column in MISTAKE_DETAILS:
+                            if column not in columns:
+                                database.execute(f"ALTER TABLE mistakes ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+                connection.execute("INSERT INTO migrations VALUES ('mistake_details')")
 
     def _register(self, connection, subject: str) -> tuple[str, Path]:
         name = normalized_name(subject)
@@ -101,6 +118,34 @@ class SubjectStore:
                 (key, key),
             )
             return [(row["name"], self.directory / row["filename"]) for row in rows]
+
+    def save_mistake(
+        self, subject: str, question: str, reason: str, review_day: str, knowledge_points: str,
+        *, source: str = "", given_data: str = "", solution: str = "",
+    ) -> tuple[str, int]:
+        name, database = self.add(subject)
+        with closing(connect(database)) as connection, connection:
+            record = connection.execute(
+                """INSERT INTO mistakes
+                   (subject, question, reason, review_day, knowledge_points, source, given_data, solution)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (name, question.strip(), reason.strip(), review_day, knowledge_points.strip(),
+                 source.strip(), given_data.strip(), solution.strip()),
+            )
+            return name, record.lastrowid
+
+    def get_mistake(self, subject: str, mistake_id: int):
+        databases = self.databases(subject)
+        if not databases:
+            return None
+        _, database = databases[0]
+        with closing(connect(database, read_only=True)) as connection:
+            return connection.execute(
+                """SELECT id, subject, source, given_data, question, solution, reason,
+                          knowledge_points, review_day, done
+                   FROM mistakes WHERE id = ?""",
+                (mistake_id,),
+            ).fetchone()
 
     def _migrate_legacy(self, catalog, legacy: Path):
         study_by_subject = defaultdict(list)
