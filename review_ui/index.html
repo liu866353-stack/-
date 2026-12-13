@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>考研复习台</title>
+  <link rel="stylesheet" href="/review.css">
+  <script src="/review.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="学科导航">
+      <a class="brand" href="/" aria-label="考研复习台首页">
+        <span class="brand-mark" aria-hidden="true">研</span>
+        <span>考研复习台</span>
+      </a>
+      <nav id="subjects" class="subject-nav" aria-label="学科"></nav>
+      <div class="sidebar-footer">
+        <button class="quiet-button" id="refresh" type="button">↻ <span>刷新数据</span></button>
+        <button class="quiet-button" id="close" type="button">关闭复习台</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <span id="breadcrumb">复习台</span>
+        <time id="today"></time>
+      </div>
+
+      <header class="overview">
+        <div>
+          <h1 id="heading">全部学科</h1>
+          <p id="summary">正在读取本地复习数据…</p>
+        </div>
+        <dl class="metrics">
+          <div><dt>待复做</dt><dd id="due-count">–</dd></div>
+          <div><dt>错题</dt><dd id="mistake-count">–</dd></div>
+          <div><dt>学习用时</dt><dd id="study-time">–</dd></div>
+        </dl>
+      </header>
+
+      <section class="workspace" aria-label="学习资料">
+        <div class="toolbar">
+          <div class="tabs" aria-label="资料类型">
+            <button data-tab="mistakes" aria-pressed="true" type="button">错题</button>
+            <button data-tab="sessions" aria-pressed="false" type="button">学习记录</button>
+          </div>
+          <label class="search">
+            <span class="search-icon" aria-hidden="true"></span>
+            <input id="query" type="search" aria-label="搜索资料" placeholder="搜索题目、知识点、错因…">
+          </label>
+        </div>
+
+        <section id="mistakes-panel" class="notebook" aria-label="错题">
+          <div class="index">
+            <div class="index-head">
+              <label class="select-label" for="filter">显示</label>
+              <select id="filter">
+                <option value="all">全部错题</option>
+                <option value="due">今天待复做</option>
+                <option value="open">所有待复做</option>
+                <option value="done">已复做</option>
+              </select>
+              <span id="result-count"></span>
+            </div>
+            <ul id="mistake-list" class="mistake-list"></ul>
+          </div>
+          <article id="detail" class="detail" aria-label="题目详情"></article>
+        </section>
+
+        <section id="sessions-panel" class="sessions" aria-label="学习记录" hidden></section>
+      </section>
+      <div id="notice" class="notice" role="status" hidden></div>
+    </main>
+  </div>
+</body>
+</html>

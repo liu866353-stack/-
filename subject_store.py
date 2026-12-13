@@ -8,6 +8,8 @@ from pathlib import Path
 
 
 MISTAKE_DETAILS = ("source", "given_data", "solution")
+MISTAKE_COLUMNS = """id, subject, source, given_data, question, solution, reason,
+                     knowledge_points, review_day, done"""
 
 
 def connect(path: Path, *, create: bool = False, read_only: bool = False):
@@ -141,11 +143,31 @@ class SubjectStore:
         _, database = databases[0]
         with closing(connect(database, read_only=True)) as connection:
             return connection.execute(
-                """SELECT id, subject, source, given_data, question, solution, reason,
-                          knowledge_points, review_day, done
-                   FROM mistakes WHERE id = ?""",
+                f"SELECT {MISTAKE_COLUMNS} FROM mistakes WHERE id = ?",
                 (mistake_id,),
             ).fetchone()
+
+    def review_records(self) -> dict:
+        subjects = []
+        mistakes = []
+        sessions = []
+        for name, database in self.databases():
+            subjects.append(name)
+            with closing(connect(database, read_only=True)) as connection:
+                mistakes.extend(dict(row) for row in connection.execute(f"SELECT {MISTAKE_COLUMNS} FROM mistakes"))
+                sessions.extend(dict(row) for row in connection.execute(
+                    "SELECT id, day, subject, task, minutes, result FROM study"
+                ))
+        return {"subjects": subjects, "mistakes": mistakes, "sessions": sessions}
+
+    def set_review_status(self, subject: str, mistake_id: int, done: bool) -> bool:
+        databases = self.databases(subject)
+        if not databases:
+            return False
+        _, database = databases[0]
+        with closing(connect(database)) as connection, connection:
+            result = connection.execute("UPDATE mistakes SET done = ? WHERE id = ?", (int(done), mistake_id))
+            return result.rowcount > 0
 
     def _migrate_legacy(self, catalog, legacy: Path):
         study_by_subject = defaultdict(list)
