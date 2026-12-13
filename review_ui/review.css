@@ -233,6 +233,77 @@ button:disabled { opacity: .6; cursor: wait; }
 .session-card { padding: 14px 17px; border: 1px solid var(--line); border-radius: 10px; }
 .session-card h2 { margin: 7px 0; font-size: 1.04rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .session-card p { margin: 0; }
+
+.plan { min-height: 350px; padding: 27px clamp(15px, 3.4vw, 38px) 36px; }
+.plan-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+.plan-date-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.plan-date-controls input, .plan-subject select {
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #c9d6c8;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.plan-subject { display: flex; align-items: center; gap: 7px; margin-left: 8px; font-size: .85rem; color: var(--muted); }
+.plan-subject select { max-width: 190px; }
+.plan-arrow { min-width: 32px; font-size: 1.1rem; line-height: 1; }
+.plan-total { display: flex; align-items: baseline; gap: 8px; color: var(--muted); }
+.plan-total strong { font-size: 1.55rem; color: var(--green); font-variant-numeric: tabular-nums; }
+.plan-help { margin: 17px 0 12px; color: var(--muted); font-size: .86rem; line-height: 1.6; }
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  touch-action: none;
+  user-select: none;
+}
+.plan-hour {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-height: 53px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 0;
+  background: #f1f5ed;
+  color: #456053;
+  font-weight: 650;
+  font-size: .77rem;
+  font-variant-numeric: tabular-nums;
+  touch-action: none;
+}
+.plan-hour[aria-pressed="true"] {
+  background: var(--slot-ink, var(--green));
+  color: var(--slot-light, var(--accent));
+  border-color: var(--slot-ink, var(--green));
+}
+.plan-hour-subject { max-width: 100%; padding-inline: 2px; font-size: .61rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-hour-subject:empty { display: none; }
+[data-plan-color="1"] { --slot-ink: #224e5a; --slot-light: #ddf4f6; }
+[data-plan-color="2"] { --slot-ink: #68461e; --slot-light: #fff0cc; }
+[data-plan-color="3"] { --slot-ink: #524373; --slot-light: #f0e8ff; }
+[data-plan-color="4"] { --slot-ink: #744256; --slot-light: #fcebf1; }
+[data-plan-color="5"] { --slot-ink: #3e5930; --slot-light: #eff9d1; }
+.plan-hour:not([aria-pressed="true"]):hover { background: var(--selected); }
+.plan-hour:focus-visible { outline-offset: 1px; }
+.plan-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  margin-top: 23px;
+  padding-top: 16px;
+}
+.plan-footer h2 { margin: 0 0 8px; font-size: .96rem; }
+.plan-footer p { margin: 0; }
+.plan-ranges { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.plan-range { padding: 4px 7px; border-radius: 6px; background: var(--slot-light, var(--selected)); color: var(--slot-ink, var(--green)); font-variant-numeric: tabular-nums; }
+.plan-ranges li { font-size: .84rem; }
 .notice {
   position: fixed;
   z-index: 3;
@@ -253,6 +324,9 @@ button:disabled { opacity: .6; cursor: wait; }
   .metrics div { padding-left: 10px; }
   .notebook { grid-template-columns: minmax(175px, 225px) minmax(0, 1fr); }
 }
+@media (max-width: 1120px) {
+  .plan-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+}
 @media (max-width: 730px) {
   .app { display: block; }
   .sidebar { position: static; height: auto; padding: 13px 15px 8px; border-right: 0; border-bottom: 1px solid var(--line); }
@@ -271,4 +345,9 @@ button:disabled { opacity: .6; cursor: wait; }
   .notebook { grid-template-columns: 1fr; }
   .index { max-height: 220px; overflow-y: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .detail, .sessions { padding: 18px 14px; }
+}
+@media (max-width: 580px) {
+  .plan-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .plan-hour { min-height: 43px; }
+  .plan-subject { margin-left: 0; }
 }

@@ -67,8 +67,17 @@ class SubjectStore:
                     name_key TEXT PRIMARY KEY, name TEXT NOT NULL, filename TEXT NOT NULL UNIQUE
                 );
                 CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY);
+                CREATE TABLE IF NOT EXISTS review_hours (
+                    day TEXT NOT NULL,
+                    hour INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+                    subject TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY (day, hour)
+                );
             """)
             connection.execute("BEGIN IMMEDIATE")
+            hour_columns = {column["name"] for column in connection.execute("PRAGMA table_info(review_hours)")}
+            if "subject" not in hour_columns:
+                connection.execute("ALTER TABLE review_hours ADD COLUMN subject TEXT NOT NULL DEFAULT ''")
             migrated = connection.execute(
                 "SELECT 1 FROM migrations WHERE name = 'legacy_study_db'"
             ).fetchone()
@@ -168,6 +177,24 @@ class SubjectStore:
         with closing(connect(database)) as connection, connection:
             result = connection.execute("UPDATE mistakes SET done = ? WHERE id = ?", (int(done), mistake_id))
             return result.rowcount > 0
+
+    def planned_hours(self, day: str) -> list[dict]:
+        with closing(connect(self.catalog, read_only=True)) as connection:
+            return [dict(row) for row in connection.execute(
+                "SELECT hour, subject FROM review_hours WHERE day = ? ORDER BY hour", (day,)
+            )]
+
+    def update_planned_hours(self, day: str, hours: list[int], subject: str, selected: bool) -> list[dict]:
+        with closing(connect(self.catalog)) as connection, connection:
+            statement = (
+                """INSERT INTO review_hours (day, hour, subject) VALUES (?, ?, ?)
+                   ON CONFLICT(day, hour) DO UPDATE SET subject = excluded.subject"""
+                if selected else "DELETE FROM review_hours WHERE day = ? AND hour = ? AND subject = ?"
+            )
+            connection.executemany(statement, ((day, hour, subject) for hour in hours))
+            return [dict(row) for row in connection.execute(
+                "SELECT hour, subject FROM review_hours WHERE day = ? ORDER BY hour", (day,)
+            )]
 
     def _migrate_legacy(self, catalog, legacy: Path):
         study_by_subject = defaultdict(list)

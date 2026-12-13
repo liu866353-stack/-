@@ -10,6 +10,7 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import URLError
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 
 from subject_store import SubjectStore
@@ -21,8 +22,15 @@ FILES = {
     "/": ("index.html", "text/html"),
     "/review.css": ("review.css", "text/css"),
     "/review.js": ("review.js", "text/javascript"),
+    "/review_plan.js": ("review_plan.js", "text/javascript"),
 }
 APP_NAME = "kaoyan-local-review"
+
+
+def schedule_day(value):
+    if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+        raise ValueError
+    return value
 
 
 class ReviewServer(ThreadingHTTPServer):
@@ -57,16 +65,25 @@ class ReviewHandler(BaseHTTPRequestHandler):
             self.send_json(403, {"error": "请从本机复习台入口打开。"})
             return
         try:
+            url = urlsplit(self.path)
             if self.path == "/api/health":
                 self.send_json(200, {"app": APP_NAME})
             elif self.path == "/api/review":
                 snapshot = self.server.store.review_records()
                 self.send_json(200, {**snapshot, "today": date.today().isoformat(), "token": self.server.token})
+            elif url.path == "/api/plan":
+                values = parse_qs(url.query).get("day", [])
+                if len(values) != 1:
+                    raise ValueError
+                day = schedule_day(values[0])
+                self.send_json(200, {"hours": self.server.store.planned_hours(day)})
             elif self.path in FILES:
                 filename, content_type = FILES[self.path]
                 self.respond(200, content_type, (STATIC / filename).read_bytes())
             else:
                 self.send_json(404, {"error": "找不到这个页面。"})
+        except ValueError:
+            self.send_json(400, {"error": "请选择有效日期。"})
         except (OSError, sqlite3.Error):
             self.send_json(500, {"error": "暂时无法读取本地数据，请刷新重试。"})
 
@@ -82,7 +99,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
             self.send_json(200, {"closed": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
-        if self.path != "/api/review":
+        if self.path not in ("/api/review", "/api/plan"):
             self.send_json(404, {"error": "找不到这个操作。"})
             return
         try:
@@ -90,6 +107,25 @@ class ReviewHandler(BaseHTTPRequestHandler):
             if self.headers.get_content_type() != "application/json" or not 0 < length <= 4096:
                 raise ValueError
             payload = json.loads(self.rfile.read(length))
+            if self.path == "/api/plan":
+                day = schedule_day(payload["day"])
+                hours, subject, selected = payload["hours"], payload["subject"], payload["selected"]
+                if (
+                    not isinstance(hours, list) or not 1 <= len(hours) <= 24
+                    or any(type(hour) is not int or not 0 <= hour < 24 for hour in hours)
+                    or not isinstance(subject, str)
+                    or type(selected) is not bool
+                ):
+                    raise ValueError
+                if subject:
+                    subjects = self.server.store.databases(subject) if subject.strip() else []
+                    if not subjects:
+                        self.send_json(404, {"error": "找不到这个学科，请刷新学科列表。"})
+                        return
+                    subject = subjects[0][0]
+                updated = self.server.store.update_planned_hours(day, hours, subject, selected)
+                self.send_json(200, {"hours": updated})
+                return
             subject, mistake_id, done = payload["subject"], payload["id"], payload["done"]
             if (
                 not isinstance(subject, str) or not subject.strip()
@@ -104,7 +140,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError):
             self.send_json(400, {"error": "无法识别这次操作，请刷新后再试。"})
         except sqlite3.Error:
-            self.send_json(500, {"error": "复做状态保存失败，请稍后重试。"})
+            self.send_json(500, {"error": "保存失败，请稍后重试。"})
 
 
 def existing_preview(port):

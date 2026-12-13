@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light">
   <title>考研复习台</title>
   <link rel="stylesheet" href="/review.css">
+  <script src="/review_plan.js" defer></script>
   <script src="/review.js" defer></script>
 </head>
 <body>
@@ -45,6 +46,7 @@
           <div class="tabs" aria-label="资料类型">
             <button data-tab="mistakes" aria-pressed="true" type="button">错题</button>
             <button data-tab="sessions" aria-pressed="false" type="button">学习记录</button>
+            <button data-tab="plan" aria-pressed="false" type="button">复习规划</button>
           </div>
           <label class="search">
             <span class="search-icon" aria-hidden="true"></span>
@@ -70,6 +72,29 @@
         </section>
 
         <section id="sessions-panel" class="sessions" aria-label="学习记录" hidden></section>
+        <section id="plan-panel" class="plan" aria-label="复习规划" hidden>
+          <div class="plan-header">
+            <div class="plan-date-controls">
+              <button class="secondary plan-arrow" id="plan-prev" type="button" aria-label="前一天">‹</button>
+              <input id="plan-date" type="date" min="0001-01-01" max="9999-12-31" aria-label="规划日期">
+              <button class="secondary plan-arrow" id="plan-next" type="button" aria-label="后一天">›</button>
+              <button class="secondary" id="plan-today" type="button">今天</button>
+              <label class="plan-subject">安排学科
+                <select id="plan-subject" aria-label="安排学科"></select>
+              </label>
+            </div>
+            <div class="plan-total"><span>已安排</span> <strong id="plan-total">0 小时</strong></div>
+          </div>
+          <p class="plan-help" id="plan-help">先选学科，再拖动格子安排时间，每格 1 小时。从同一学科的格子开始拖动可取消。</p>
+          <div id="plan-grid" class="plan-grid" role="group" aria-label="当天的 24 小时格子" aria-describedby="plan-help"></div>
+          <div class="plan-footer">
+            <div>
+              <h2>复习时段</h2>
+              <ul id="plan-ranges" class="plan-ranges"></ul>
+            </div>
+            <p id="plan-status" class="meta" role="status"></p>
+          </div>
+        </section>
       </section>
       <div id="notice" class="notice" role="status" hidden></div>
     </main>

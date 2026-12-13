@@ -78,6 +78,7 @@ function renderSubjects() {
     const label = subject || "全部学科";
     const link = button("", "subject-link", (event) => {
       state.subject = subject;
+      if (state.tab === "plan") state.tab = "mistakes";
       state.selected = null;
       state.revealed = false;
       state.query = "";
@@ -97,11 +98,14 @@ function renderOverview() {
   const mistakes = scoped(state.data.mistakes);
   const sessions = scoped(state.data.sessions);
   const dueCount = mistakes.filter(due).length;
-  $("#heading").textContent = state.subject || "全部学科";
-  $("#breadcrumb").textContent = state.subject ? `复习台 / ${state.subject}` : "复习台";
-  $("#summary").textContent = dueCount
-    ? `今天有 ${dueCount} 道错题待复做。`
-    : "今天的复做清单已清空。";
+  const planning = state.tab === "plan";
+  const location = planning ? "复习规划" : state.subject;
+  $("#heading").textContent = planning ? "复习规划" : state.subject || "全部学科";
+  $("#breadcrumb").textContent = location ? `复习台 / ${location}` : "复习台";
+  $("#summary").textContent = planning
+    ? "选择今天或其他日期，划出要留给复习的时段。"
+    : (dueCount ? `今天有 ${dueCount} 道错题待复做。` : "今天的复做清单已清空。");
+  $(".metrics").hidden = planning;
   $("#due-count").textContent = dueCount;
   $("#mistake-count").textContent = mistakes.length;
   $("#study-time").textContent = duration(sessions.reduce((total, record) => total + record.minutes, 0));
@@ -237,21 +241,24 @@ function notify(message) {
   noticeTimer = window.setTimeout(() => { notice.hidden = true; }, 4500);
 }
 
-function renderPanel() {
+function renderPanel(refreshPlan = false) {
   $("#mistakes-panel").hidden = state.tab !== "mistakes";
   $("#sessions-panel").hidden = state.tab !== "sessions";
+  $("#plan-panel").hidden = state.tab !== "plan";
+  $(".search").hidden = state.tab === "plan";
   $("#query").placeholder = state.tab === "mistakes" ? "搜索题目、知识点、错因…" : "搜索学习任务、日期或结果…";
   document.querySelectorAll("[data-tab]").forEach((tab) => {
     tab.setAttribute("aria-pressed", String(tab.dataset.tab === state.tab));
   });
   if (state.tab === "mistakes") renderMistakes();
-  else renderSessions();
+  else if (state.tab === "sessions") renderSessions();
+  else planner.open(state.data.today, state.data.subjects, state.subject, refreshPlan);
 }
 
-function render() {
+function render(refreshPlan = false) {
   renderSubjects();
   renderOverview();
-  renderPanel();
+  renderPanel(refreshPlan);
 }
 
 async function request(url, options = {}) {
@@ -267,7 +274,7 @@ async function load() {
   try {
     state.data = await request("/api/review");
     if (state.subject && !state.data.subjects.includes(state.subject)) state.subject = "";
-    render();
+    render(true);
   } catch (error) {
     if (!state.data) {
       $("#summary").textContent = "读取数据失败";
@@ -314,7 +321,10 @@ document.querySelectorAll("[data-tab]").forEach((tab) => tab.addEventListener("c
   state.revealed = false;
   state.query = "";
   $("#query").value = "";
-  if (state.data) renderPanel();
+  if (state.data) {
+    renderOverview();
+    renderPanel();
+  }
 }));
 $("#refresh").addEventListener("click", load);
 $("#close").addEventListener("click", async () => {
@@ -327,4 +337,5 @@ $("#close").addEventListener("click", async () => {
   }
 });
 
+const planner = new ReviewPlanner(request, post);
 load();
